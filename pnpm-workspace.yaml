@@ -9,16 +9,9 @@ allowBuilds:
 # Vite+ bundles Vite and Vitest: packages asking for them get those same copies (vp toolchain lists them)
 overrides:
   vite@*: "catalog:"
-  vitest@*: "catalog:"
 catalog:
-  vite: npm:@voidzero-dev/vite-plus-core@1.4.0
-  vite-plus: 1.4.0
-  vitest: 5.0.5 # the one vite-plus bundles (vp toolchain vitest)
-peerDependencyRules:
-  allowAny:
-    - vite
-  allowedVersions:
-    vite: "*"
+  vite: npm:@voidzero-dev/vite-plus-core@8.3.8001
+  vite-plus: 1.8.0
 minimumReleaseAgeExclude:
   - vite-plus
   - "@voidzero-dev/*"
@@ -30,6 +23,8 @@ minimumReleaseAgeExclude:
   - "@oxfmt/*"
   - vitest
   - "@vitest/*"
+  - tsrs
+  - "@tsrs/*"
 
 # `vp update --latest` takes every package to its latest major — except @types/node: it describes the Node
 # inside Electron (24 today) and moves only when Electron's does
