@@ -1987,7 +1987,10 @@ async function start() {
     }
   };
   // back to the window: the other computers' news now, not at the next 30-second question
-  window.addEventListener("focus", () => void call("focus", {}).catch(() => {}));
+  const front = () => void call("focus", {}).catch(() => {});
+  window.addEventListener("focus", front);
+  // a phone's WebView back on screen (from Android's settings, say) doesn't always get the focus
+  document.addEventListener("visibilitychange", () => document.visibilityState === "visible" && front());
   // the phone's Back button, through nodeapk
   window.addEventListener("nodeapkback", (e) => {
     if (goBack()) e.preventDefault();

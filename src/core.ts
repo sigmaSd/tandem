@@ -544,6 +544,7 @@ export class Core {
       );
       this.#discovery.start();
     }
+    await this.checkAccess(); // with no folder yet too: the window says so from the start
     for (const f of this.config.folders) {
       this.#db.scope(`folder:${f.id}`).compact();
       await this.#openFolder(f);

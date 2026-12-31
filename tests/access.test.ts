@@ -1,7 +1,7 @@
 // A phone without "All files access": Android hides the files of other apps with no error, so they look deleted.
 // Played here by moving the phone's files away while its shell says the access is missing.
 
-import { put, tree } from "./_env.ts";
+import { put, scratch, tree } from "./_env.ts";
 import { mkdirSync, renameSync, rmSync } from "node:fs";
 import { afterEach, expect, test } from "vite-plus/test";
 import { Core } from "../src/core.ts";
@@ -147,4 +147,12 @@ test("core: a name the phone can't hold is left alone and said so, whichever sid
   expect(phone.core.state().folders[0].copies[0].status!.both).toMatchObject({ receive: 0, other: 1 });
   await pc.core.refreshStatus();
   expect(pc.core.state().folders[0].copies[0].status!.both).toMatchObject({ send: 0, other: 1 });
+});
+
+test("access: missing is said from the start, before any folder is chosen", async () => {
+  const core = new Core(scratch("access-first"), { discovery: false, bind: "127.0.0.1", port: 0 });
+  core.shell = { ...core.shell, seesAllFiles: () => Promise.resolve(false) };
+  await core.init();
+  running.push(core);
+  expect(core.state()).toMatchObject({ access: false, folders: [] });
 });
