@@ -83,3 +83,14 @@ test("plan: two computers' records agree only on what both remember alike", () =
   expect(agreedBase({ a: "1", b: "2", c: "3" }, { a: "1", b: "other" })).toEqual({ a: "1" });
   expect(agreedBase({ a: "1" }, null)).toEqual({});
 });
+
+test("plan: a file is not copied to a side whose system can't hold its name", () => {
+  const refuses = (p: string, side: string) => side === "a" && p.includes("?");
+  expect(
+    plan(list({ "mine?.md": "m" }), list({ "why?.md": "w", "ok.md": "o" }), {}, [], undefined, refuses),
+  ).toEqual([
+    { kind: "copy", path: "mine?.md", from: "a", fresh: true },
+    { kind: "copy", path: "ok.md", from: "b", fresh: true },
+    { kind: "name", path: "why?.md", on: "a" },
+  ]);
+});

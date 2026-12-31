@@ -5,6 +5,7 @@ import { expect, test } from "vite-plus/test";
 import { apply, type Choice } from "../src/apply.ts";
 import { DEFAULT_IGNORE, ignorer } from "../src/ignore.ts";
 import {
+  androidTrouble,
   cleanRel,
   conflictName,
   isTextName,
@@ -425,4 +426,19 @@ test("names: what is refused, what Windows can't hold, and the name of a file ke
   expect(isTextName("ch/intro.TEX")).toBe(true);
   expect(isTextName("fig.pdf")).toBe(false);
   mkdirSync(scratch("names"), { recursive: true });
+});
+
+test("names: what a phone's shared storage can't hold, folders included", () => {
+  for (const bad of ["a:b.txt", "why?/x.md", "s*r", "a<b", "a>b", "a|b", 'say "hi"'])
+    expect(androidTrouble(bad)).not.toBe(null);
+  for (const ok of ["été 🎉.txt", "aux.txt", "ends with dot.", "a/b/c"])
+    expect(androidTrouble(ok)).toBe(null);
+});
+
+test("store: a scan tells what it left out, a folder once and never Tandem's own", async () => {
+  const A = scratch("left-a");
+  put(A, { "a.tex": "a", "server.log": "l", "sub/b.tmp": "t", ".git/x/y": "g", ".tandem/old/z": "o" });
+  const { files, left } = await new LocalStore(A).scan(DEFAULT_IGNORE);
+  expect(Object.keys(files)).toEqual(["a.tex"]);
+  expect(left.sort()).toEqual([".git/", "server.log", "sub/b.tmp"]);
 });

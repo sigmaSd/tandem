@@ -4,7 +4,8 @@
 // The nodeapk contract: listen on 127.0.0.1 and print one ready line, `nodeapk: <url>`; keep state in
 // NODEAPK_DATA. The folder dialog is Android's folder picker, through the shell (globalThis.nodeapk, which
 // nodeapk's preload defines): it gives a path like /storage/emulated/0/Documents/X, readable thanks to
-// "All files access", which the app asks for on first start. Files can't be opened in another app yet.
+// "All files access", which the app asks for on first start and again from its window while it is missing.
+// Files can't be opened in another app yet.
 
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -14,6 +15,8 @@ import { serve } from "../../src/server.ts";
 /** What nodeapk's shell offers (its preload sets it before this file runs). */
 interface Nodeapk {
   pickFolder(): Promise<string | null>;
+  hasAllFiles(): Promise<boolean>;
+  askAllFiles(): Promise<boolean>;
 }
 const nodeapk = (globalThis as { nodeapk?: Nodeapk }).nodeapk;
 
@@ -36,6 +39,8 @@ core.localesDir = join(APP_DIR, "locales", "app");
 core.shell = {
   chooseFolder: () => nodeapk?.pickFolder() ?? Promise.resolve(null),
   open: () => Promise.reject(new Error("opening files isn't available on Android yet")),
+  seesAllFiles: () => nodeapk?.hasAllFiles() ?? Promise.resolve(false),
+  askAllFiles: () => nodeapk?.askAllFiles() ?? Promise.resolve(false),
 };
 await core.init();
 // a phone set up before the name came through is called "localhost", which nobody chose: rename it (the

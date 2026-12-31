@@ -33,6 +33,20 @@ export function windowsTrouble(rel: string): string | null {
   return null;
 }
 
+/** Why a phone's shared storage can't hold a file of this name, or null when it can. */
+export function androidTrouble(rel: string): string | null {
+  // oxlint-disable-next-line no-control-regex -- control characters are among what Android refuses
+  return rel.split("/").find((part) => /["*:<>?|\u0000-\u001f\u007f]/.test(part)) ?? null;
+}
+
+/** The systems that refuse some names; any other holds them all. */
+export type NameRules = "windows" | "android";
+
+/** The part of a path a system can't hold, or null when it can hold it all. */
+export function nameTrouble(rel: string, rules: NameRules | null): string | null {
+  return rules === "windows" ? windowsTrouble(rel) : rules === "android" ? androidTrouble(rel) : null;
+}
+
 /** "chapter3.tex" → ["chapter3", ".tex"]; "Makefile" → ["Makefile", ""]; ".bashrc" → [".bashrc", ""]. */
 export function splitExt(name: string): [string, string] {
   const i = name.lastIndexOf(".");

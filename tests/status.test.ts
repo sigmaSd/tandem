@@ -8,6 +8,7 @@ const list = (files: Record<string, string>): Listing =>
   Object.fromEntries(Object.entries(files).map(([p, h]) => [p, { size: 1, mtime: 1, hash: h }]));
 const known = (files: Record<string, string>): SideView => ({ known: true, files: list(files), unread: [] });
 const none = () => false;
+const nothing = { send: 0, receive: 0, removeHere: 0, removeThere: 0, conflict: 0, other: 0 };
 
 test("status: both sides known: what a sync would do", () => {
   const base = { "a.tex": "1", "b.tex": "1", "c.tex": "1" };
@@ -17,7 +18,7 @@ test("status: both sides known: what a sync would do", () => {
     base,
     none,
   );
-  expect(s.both).toEqual({ send: 2, receive: 1, conflict: 1, other: 0 }); // a and new; b deleted there; c
+  expect(s.both).toEqual({ ...nothing, send: 2, removeHere: 1, conflict: 1 }); // a and new; b deleted there; c
   expect(s.here).toEqual({ known: true, changed: 3 });
   expect(s.there).toEqual({ known: true, changed: 2 });
   expect(s.synced).toBe(true);
@@ -25,12 +26,7 @@ test("status: both sides known: what a sync would do", () => {
 
 test("status: in sync is only said with both sides known", () => {
   const base = { "a.tex": "1" };
-  expect(copyStatus(known({ "a.tex": "1" }), known({ "a.tex": "1" }), base, none).both).toEqual({
-    send: 0,
-    receive: 0,
-    conflict: 0,
-    other: 0,
-  });
+  expect(copyStatus(known({ "a.tex": "1" }), known({ "a.tex": "1" }), base, none).both).toEqual(nothing);
   const off = copyStatus(known({ "a.tex": "1" }), { known: false, why: "off" }, base, none);
   expect(off.both).toBeUndefined();
   expect(off.here).toEqual({ known: true, changed: 0 }); // "nothing changed here", not "in sync"
@@ -47,7 +43,7 @@ test("status: a side that can't be told about says why, and the other half still
 test("status: files left out on either side count nowhere", () => {
   const skip = skipper("*.aux", "build/");
   const s = copyStatus(known({ "a.aux": "x", "build/out.pdf": "o" }), known({}), {}, skip);
-  expect(s.both).toEqual({ send: 0, receive: 0, conflict: 0, other: 0 });
+  expect(s.both).toEqual(nothing);
   expect(s.here).toEqual({ known: true, changed: 0 });
 });
 
@@ -68,4 +64,10 @@ test("ignore: a whole path is left out by any folder on its way, in any of the l
   expect(skip("sub/top/a.tex")).toBe(false);
   expect(skip("thesis.aux")).toBe(true);
   expect(skip("thesis.tex")).toBe(false);
+});
+
+test("status: a name the other side can't hold is left alone, not to receive for ever", () => {
+  const refuses = (p: string, side: string) => side === "a" && p.includes(":");
+  const s = copyStatus(known({}), known({ "a:b.txt": "1", "c.txt": "1" }), {}, none, refuses);
+  expect(s.both).toEqual({ ...nothing, receive: 1, other: 1 });
 });

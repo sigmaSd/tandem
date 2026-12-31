@@ -32,7 +32,7 @@ msgid "{name} hasn't accepted this folder yet. Accept it in Tandem there first."
 msgstr ""
 
 msgctxt "errUnshared"
-msgid "{name} no longer shares this folder with this computer."
+msgid "{name} no longer shares this folder with this device."
 msgstr ""
 
 msgctxt "errFolder"
@@ -48,15 +48,23 @@ msgid "A sync is already running. Wait for it to end."
 msgstr ""
 
 msgctxt "errGuest"
-msgid "{name} is syncing this folder with this computer. Wait for it to end."
+msgid "{name} is syncing this folder with this device. Wait for it to end."
 msgstr ""
 
 msgctxt "errBusyThere"
 msgid "{name} is already syncing this folder. Wait for it to end, then try again."
 msgstr ""
 
+msgctxt "errAccess"
+msgid "Android hides files from Tandem, and they would look deleted. Allow “All files access” for Tandem, then sync again."
+msgstr ""
+
+msgctxt "errAccessThere"
+msgid "Android hides files from Tandem on {name}, and they would look deleted. Allow “All files access” in Tandem there, then sync again."
+msgstr ""
+
 msgctxt "errStale"
-msgid "{name} synced with this computer since the comparison. Compare again."
+msgid "{name} synced with this device since the comparison. Compare again."
 msgstr ""
 
 msgctxt "errUnreachable"
@@ -64,18 +72,18 @@ msgid "{name} did not answer. Check that it is on, on the same network, and that
 msgstr ""
 
 msgctxt "errRefused"
-msgid "{name} no longer recognizes this computer. Remove it here, then pair the two again."
+msgid "{name} no longer recognizes this device. Remove it here, then pair the two again."
 msgstr ""
 
 msgctxt "errEmptiedHere"
-msgid "The folder on this computer is empty, and it held {n} file at the last sync. Tandem stops here rather than delete it on the other side. If the folder is on a disk, check that the disk is there."
-msgid_plural "The folder on this computer is empty, and it held {n} files at the last sync. Tandem stops here rather than delete them on the other side. If the folder is on a disk, check that the disk is there."
+msgid "The folder on this device is empty, and it held {n} file at the last sync. Tandem stops here rather than delete it on the other side. If the folder is on a disk, check that the disk is there."
+msgid_plural "The folder on this device is empty, and it held {n} files at the last sync. Tandem stops here rather than delete them on the other side. If the folder is on a disk, check that the disk is there."
 msgstr[0] ""
 msgstr[1] ""
 
 msgctxt "errEmptiedThere"
-msgid "The folder on {name} is empty, and it held {n} file at the last sync. Tandem stops here rather than delete it on this computer. If you emptied it on purpose, remove this copy in Settings and add it again."
-msgid_plural "The folder on {name} is empty, and it held {n} files at the last sync. Tandem stops here rather than delete them on this computer. If you emptied it on purpose, remove this copy in Settings and add it again."
+msgid "The folder on {name} is empty, and it held {n} file at the last sync. Tandem stops here rather than delete it on this device. If you emptied it on purpose, remove this copy in Settings and add it again."
+msgid_plural "The folder on {name} is empty, and it held {n} files at the last sync. Tandem stops here rather than delete them on this device. If you emptied it on purpose, remove this copy in Settings and add it again."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -100,7 +108,7 @@ msgid "The other computer runs another version of Tandem. Update both."
 msgstr ""
 
 msgctxt "errSelf"
-msgid "That is this computer."
+msgid "That is this device."
 msgstr ""
 
 msgctxt "errGoneMeanwhile"
@@ -179,6 +187,18 @@ msgctxt "downloadUpdate"
 msgid "Download"
 msgstr ""
 
+msgctxt "accessNeeded"
+msgid "Android hides files from Tandem, so nothing is synced: allow “All files access”."
+msgstr ""
+
+msgctxt "allowAccess"
+msgid "Allow"
+msgstr ""
+
+msgctxt "syncRunningNote"
+msgid "A sync is running. Stop it first to go back."
+msgstr ""
+
 msgctxt "appClosed"
 msgid "Tandem was closed. Open it again."
 msgstr ""
@@ -192,7 +212,7 @@ msgid "Tandem keeps it the same on your other computers, over your own network. 
 msgstr ""
 
 msgctxt "folderLabel"
-msgid "Folder on this computer"
+msgid "Folder on this device"
 msgstr ""
 
 msgctxt "folderPlaceholder"
@@ -334,7 +354,7 @@ msgid "{device} shares “{name}”"
 msgstr ""
 
 msgctxt "offerSub"
-msgid "Choose where it goes on this computer, and the two are kept in sync."
+msgid "Choose where it goes on this device, and the two are kept in sync."
 msgstr ""
 
 msgctxt "offerChoose"
@@ -343,11 +363,11 @@ msgstr ""
 
 #. A button: answer no to a folder another computer offers to share
 msgctxt "offerDecline"
-msgid "Not on this computer"
+msgid "Not on this device"
 msgstr ""
 
 msgctxt "acceptTitle"
-msgid "Where should “{name}” be on this computer?"
+msgid "Where should “{name}” be on this device?"
 msgstr ""
 
 msgctxt "acceptHelp"
@@ -359,7 +379,7 @@ msgid "A new folder"
 msgstr ""
 
 msgctxt "acceptExisting"
-msgid "Or one of this computer's folders"
+msgid "Or one of this device's folders"
 msgstr ""
 
 msgctxt "useThisFolder"
@@ -371,7 +391,7 @@ msgid "“{name}” is now shared with {device}."
 msgstr ""
 
 msgctxt "thisComputer"
-msgid "This computer"
+msgid "This device"
 msgstr ""
 
 msgctxt "openFolder"
@@ -396,11 +416,11 @@ msgid "Never synced"
 msgstr ""
 
 msgctxt "guestSyncing"
-msgid "{name} is syncing with this computer…"
+msgid "{name} is syncing with this device…"
 msgstr ""
 
 msgctxt "guestSyncingFiles"
-msgid "{name} is syncing with this computer: {done} of {total} files…"
+msgid "{name} is syncing with this device: {done} of {total} files…"
 msgstr ""
 
 msgctxt "statusChecking"
@@ -425,6 +445,20 @@ msgstr[1] ""
 msgctxt "stReceive"
 msgid "{n} to receive"
 msgid_plural "{n} to receive"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Status of a copy: how many files a sync would delete on this device
+msgctxt "stRemoveHere"
+msgid "{n} to delete here"
+msgid_plural "{n} to delete here"
+msgstr[0] ""
+msgstr[1] ""
+
+#. Status of a copy: how many files a sync would delete on the other one, {name}
+msgctxt "stRemoveThere"
+msgid "{n} to delete on {name}"
+msgid_plural "{n} to delete on {name}"
 msgstr[0] ""
 msgstr[1] ""
 
@@ -461,9 +495,9 @@ msgctxt "stNothingThere"
 msgid "Nothing changed on {name}"
 msgstr ""
 
-#. A copy's status when this computer's side can't be known; {why} is one of the why… sentences
+#. A copy's status when this device's side can't be known; {why} is one of the why… sentences
 msgctxt "stHereUnknown"
-msgid "This computer: can't tell ({why})"
+msgid "This device: can't tell ({why})"
 msgstr ""
 
 #. A copy's status when the other side can't be known; {name} is that computer, {why} one of the why… sentences
@@ -483,6 +517,10 @@ msgctxt "whyNetwork"
 msgid "a network folder, changes made elsewhere aren't seen"
 msgstr ""
 
+msgctxt "whyAccess"
+msgid "“All files access” is missing"
+msgstr ""
+
 msgctxt "whyFailed"
 msgid "this folder can't be watched"
 msgstr ""
@@ -492,7 +530,7 @@ msgid "changes were missed, Sync checks again"
 msgstr ""
 
 msgctxt "whyRefused"
-msgid "it doesn't know this computer any more"
+msgid "it doesn't know this device any more"
 msgstr ""
 
 msgctxt "whyUnshared"
@@ -532,7 +570,7 @@ msgid "Comparing with {name}…"
 msgstr ""
 
 msgctxt "readingHere"
-msgid "This computer: {done} of {total} files"
+msgid "This device: {done} of {total} files"
 msgstr ""
 
 msgctxt "readingThere"
@@ -562,7 +600,7 @@ msgid "Choose which version to keep. The other one is saved in the old versions.
 msgstr ""
 
 msgctxt "keepMineAll"
-msgid "Keep this computer's for all"
+msgid "Keep this device's for all"
 msgstr ""
 
 msgctxt "keepTheirsAll"
@@ -573,9 +611,9 @@ msgctxt "keepBothAll"
 msgid "Keep both for all"
 msgstr ""
 
-#. A button: keep the version of this computer
+#. A button: keep the version of this device
 msgctxt "keepMine"
-msgid "This computer's"
+msgid "This device's"
 msgstr ""
 
 #. A button: keep the version of the other copy, {name} is that computer's name
@@ -685,6 +723,31 @@ msgctxt "clashHelpShort"
 msgid "Their names differ only by capital letters from another file or folder. Windows and macOS can't hold both: rename one."
 msgstr ""
 
+msgctxt "badNameTitle"
+msgid "{n} file left alone: its name isn't possible on both sides"
+msgid_plural "{n} files left alone: their names aren't possible on both sides"
+msgstr[0] ""
+msgstr[1] ""
+
+msgctxt "badNameHelp"
+msgid "Windows and Android refuse some characters in names, like : ? * and |. Rename the file, or the folder it is in, to sync it."
+msgstr ""
+
+msgctxt "badNameHere"
+msgid "Not possible on this device"
+msgstr ""
+
+msgctxt "badNameThere"
+msgid "Not possible on {name}"
+msgstr ""
+
+#. {names} is a list of file names, or its beginning
+msgctxt "leftOut"
+msgid "{n} file or folder is left out: {names}. The list is in the folder's settings."
+msgid_plural "{n} files or folders are left out: {names}. The list is in the folder's settings."
+msgstr[0] ""
+msgstr[1] ""
+
 msgctxt "openConflictsNote"
 msgid "{n} conflict waits for your choice: it is skipped for now."
 msgid_plural "{n} conflicts wait for your choice: they are skipped for now."
@@ -711,7 +774,7 @@ msgid "{path}"
 msgstr ""
 
 msgctxt "hereColumn"
-msgid "This computer"
+msgid "This device"
 msgstr ""
 
 msgctxt "unchangedLines"
@@ -733,7 +796,7 @@ msgid "This file is too large to show line by line."
 msgstr ""
 
 msgctxt "openMine"
-msgid "Open this computer's version"
+msgid "Open this device's version"
 msgstr ""
 
 msgctxt "openTheirs"
@@ -741,7 +804,7 @@ msgid "Open {name}'s version"
 msgstr ""
 
 msgctxt "onlyHere"
-msgid "Only on this computer"
+msgid "Only on this device"
 msgstr ""
 
 msgctxt "onlyThere"
@@ -824,6 +887,10 @@ msgctxt "problemClash"
 msgid "name differs only by capital letters: left alone"
 msgstr ""
 
+msgctxt "problemName"
+msgid "its name isn't possible on both sides: left alone"
+msgstr ""
+
 msgctxt "problemUnread"
 msgid "could not be read: left alone"
 msgstr ""
@@ -841,7 +908,7 @@ msgid "{name} could not be reached any more. The files already copied stay copie
 msgstr ""
 
 msgctxt "lostHere"
-msgid "The folder on this computer could not be reached any more."
+msgid "The folder on this device could not be reached any more."
 msgstr ""
 
 msgctxt "closeBothNote"
@@ -869,8 +936,8 @@ msgid "Old versions of “{name}”"
 msgstr ""
 
 msgctxt "oldHelp"
-msgid "Files replaced or deleted by a sync on this computer are kept here for {n} day."
-msgid_plural "Files replaced or deleted by a sync on this computer are kept here for {n} days."
+msgid "Files replaced or deleted by a sync on this device are kept here for {n} day."
+msgid_plural "Files replaced or deleted by a sync on this device are kept here for {n} days."
 msgstr[0] ""
 msgstr[1] ""
 
@@ -896,7 +963,7 @@ msgid "Settings"
 msgstr ""
 
 msgctxt "nameLabel"
-msgid "This computer's name"
+msgid "This device's name"
 msgstr ""
 
 msgctxt "nameHelp"
@@ -908,7 +975,7 @@ msgid "Its address on this network: {address}"
 msgstr ""
 
 msgctxt "folderSection"
-msgid "Place on this computer"
+msgid "Place on this device"
 msgstr ""
 
 msgctxt "changeFolder"
@@ -964,7 +1031,7 @@ msgid "Stop syncing this folder"
 msgstr ""
 
 msgctxt "removeFolderHelp"
-msgid "Its files stay where they are. Its copies are forgotten on this computer."
+msgid "Its files stay where they are. Its copies are forgotten on this device."
 msgstr ""
 
 msgctxt "removeFolderButton"

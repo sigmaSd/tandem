@@ -31,13 +31,14 @@ import { currentLang, msg, resolveLang, setCoreLanguage } from "./i18n.ts";
 import { DEFAULT_IGNORE, skipper } from "./ignore.ts";
 import type { Entry, Listing } from "./listing.ts";
 import { loadLocales } from "./locales.ts";
-import { cleanRel, isTextName, OWN, stampOf } from "./names.ts";
-import { type Answer, BusyError, PeerServer } from "./peer.ts";
+import { cleanRel, isTextName, type NameRules, nameTrouble, OWN, stampOf } from "./names.ts";
+import { AccessError, type Answer, BusyError, PeerServer } from "./peer.ts";
 import { type Action, agreedBase, plan, type Side } from "./plan.ts";
 import type { Translations } from "./po.ts";
 import {
   hello,
   Link,
+  MAX_LEFT,
   pairWith,
   type PeerStatus,
   Refused,
@@ -139,6 +140,13 @@ export interface ShellHooks {
   chooseFolder(title: string, start?: string): Promise<string | null>;
   /** Open a file or folder with the system's program. */
   open(path: string): Promise<void>;
+  /**
+   * On a phone, whether the app sees every file ("All files access"). Without it Android hides other apps'
+   * files with no error, as if they were deleted: nothing is read, compared or answered until it is back.
+   */
+  seesAllFiles?(): Promise<boolean>;
+  /** Ask the user for it; settled once they answered. */
+  askAllFiles?(): Promise<unknown>;
   setTheme?(theme: Config["theme"]): void;
   installUpdate?(): void;
   /** Open the page where new versions are downloaded (a package that can't update itself). */
@@ -148,7 +156,15 @@ export interface ShellHooks {
 /** An error whose message is meant for the user, already in their language. */
 export class UserError extends Error {}
 
-export type ItemKind = "send" | "receive" | "remove-here" | "remove-there" | "conflict" | "clash" | "unread";
+export type ItemKind =
+  | "send"
+  | "receive"
+  | "remove-here"
+  | "remove-there"
+  | "conflict"
+  | "clash"
+  | "name"
+  | "unread";
 
 /** One line of the review screen. */
 export interface Item {
@@ -165,6 +181,14 @@ export interface Item {
   text: boolean;
   /** clash: the names it collides with. */
   with?: string[];
+  /** name: the side that can't hold a file of this name. */
+  on?: Side;
+}
+
+/** What the lists of files to leave out kept out of a sync, on either side: how many, and the first names. */
+export interface LeftOut {
+  n: number;
+  names: string[];
 }
 
 export interface Summary {
@@ -184,6 +208,7 @@ export interface Summary {
   inSync: boolean;
   /** Old versions this sync made (replaced and deleted files). */
   kept: number;
+  left: LeftOut;
 }
 
 export type Job =
@@ -195,6 +220,7 @@ export type Job =
       first: boolean;
       counts: Record<ItemKind, number>;
       open: number;
+      left: LeftOut;
     }
   | { phase: "applying"; copyId: string; progress: Progress }
   | { phase: "done"; copyId: string; at: number; summary: Summary }
@@ -213,6 +239,7 @@ interface Working {
   byKind: Record<ItemKind, Action[]>;
   conflicts: string[];
   choices: Record<string, Choice>;
+  left: LeftOut;
   first: boolean;
   /** The record's change number when the comparison was made: a sync since makes the review out of date. */
   baseSeq: number;
@@ -261,6 +288,8 @@ export interface CoreOptions {
   watch?: boolean;
   /** This computer's name when it has none yet (default: the host name; a phone's is "localhost"). */
   deviceName?: string;
+  /** The names this computer's disk refuses (default: its system's; for tests). */
+  names?: NameRules | null;
 }
 
 const noShell: ShellHooks = {
@@ -268,7 +297,16 @@ const noShell: ShellHooks = {
   open: () => Promise.resolve(),
 };
 
-const KINDS: ItemKind[] = ["conflict", "send", "receive", "remove-here", "remove-there", "clash", "unread"];
+const KINDS: ItemKind[] = [
+  "conflict",
+  "send",
+  "receive",
+  "remove-here",
+  "remove-there",
+  "clash",
+  "name",
+  "unread",
+];
 
 const hex = (bytes: number) => randomBytes(bytes).toString("hex");
 const isEntry = (e: unknown): e is Entry => {
@@ -327,6 +365,7 @@ function whyNot(e: unknown): Why {
   if (e instanceof Refused)
     return e.message === "version" ? "version" : e.message === "unshared" ? "unshared" : "refused";
   if (e instanceof Unreachable) return "off";
+  if (e instanceof AccessError) return "access";
   // a Tandem of the first protocol answers "unknown: status"
   return (e as Error).message.startsWith("unknown: ") ? "version" : "off";
 }
@@ -341,6 +380,22 @@ export function missedBy(changed: string[], entryOf: (path: string) => Entry | u
     return !e || e.mtime < started - 5000;
   });
 }
+
+/** What was left out on either side, a folder counted once and not what is in it. */
+function leftOut(paths: Iterable<string>): LeftOut {
+  const all = new Set(paths);
+  const inside = (p: string) => {
+    for (let i = p.indexOf("/"); i >= 0 && i < p.length - 1; i = p.indexOf("/", i + 1))
+      if (all.has(p.slice(0, i + 1))) return true;
+    return false;
+  };
+  const own = [...all].filter((p) => !inside(p)).sort();
+  return { n: own.length, names: own.slice(0, 5) };
+}
+
+/** Whether a side's system can't hold a file of this name, from what each side refuses. */
+const refuser = (here: NameRules | null, there: NameRules | null) => (path: string, side: Side) =>
+  nameTrouble(path, side === "a" ? here : there) !== null;
 
 /** A side's list, or why it can't be told about. */
 function view(side: Side_ | null | undefined, absent: Why): SideView {
@@ -375,6 +430,8 @@ export class Core {
   readonly #peers = new Map<string, PeerState>();
   readonly #statuses = new Map<string, CopyStatus>();
   #work: Working | null = null;
+  /** Whether this device sees every file, when last asked (ShellHooks.seesAllFiles). */
+  #access = true;
   #cancel = false;
   readonly #uploads = new Map<string, { upload: Upload; at: number; device: string; folder: string }>();
   #pollTimer?: ReturnType<typeof setInterval>;
@@ -705,6 +762,33 @@ export class Core {
     return this.#device(copy.deviceId)?.name ?? "?";
   }
 
+  // ------------------------------------------------------------------ a phone's "All files access"
+
+  /**
+   * Whether this device sees every file right now. When that changed, the folders are closed (their lists stay
+   * as they were), or opened and read again.
+   */
+  async checkAccess(): Promise<boolean> {
+    // no answer counts as no: a list that may miss files must not be believed
+    const sees = this.shell.seesAllFiles ? await this.shell.seesAllFiles().catch(() => false) : true;
+    if (sees === this.#access || this.#stopped) return sees;
+    this.#access = sees;
+    for (const f of this.config.folders) await this.#openFolder(f);
+    this.#restatusSoon();
+    this.changed();
+    return sees;
+  }
+
+  async #mustSeeFiles() {
+    if (!(await this.checkAccess())) throw new UserError(msg("errAccess"));
+  }
+
+  /** Ask the user for "All files access". */
+  async askAccess() {
+    await this.shell.askAllFiles?.();
+    await this.checkAccess();
+  }
+
   // ------------------------------------------------------------------ following the folders
 
   #busy() {
@@ -716,7 +800,7 @@ export class Core {
     const side: Side_ = { folder, store, watcher: null, live: { live: false, why: "starting" } };
     const watcher = new Watcher(store.root, {
       paths: (paths) => void this.#changedOnDisk(side, paths),
-      lost: () => void this.#rescan(side),
+      lost: () => void this.#rescan(side).catch((e: Error) => console.error(e)),
       trouble: (why) => {
         side.live = { live: false, why };
         this.#restatusSoon();
@@ -724,7 +808,7 @@ export class Core {
     });
     side.watcher = watcher;
     if (this.#options.watch !== false) await watcher.start();
-    void this.#rescan(side);
+    void this.#rescan(side).catch((e: Error) => console.error(e));
     return side;
   }
 
@@ -735,6 +819,7 @@ export class Core {
 
   /** The watcher named paths: read just those again. */
   async #changedOnDisk(side: Side_, paths: string[]) {
+    if (!this.#access) return; // files it can't see would look deleted
     try {
       const changed = await side.store.refresh(paths);
       if (changed.length) this.#restatusSoon();
@@ -752,6 +837,7 @@ export class Core {
     check = false,
     progress?: (done: number, total: number) => void,
   ): Promise<LocalScan> {
+    await this.#mustSeeFiles();
     const pending = side.watcher?.takePending() ?? [];
     if (pending.length) await side.store.refresh(pending);
     const wasLive = side.live.live;
@@ -759,6 +845,7 @@ export class Core {
     try {
       const ignore = this.config.folders.find((f) => f.id === side.folder)?.ignore ?? DEFAULT_IGNORE;
       const scan = await side.store.scan(ignore, progress);
+      await this.#mustSeeFiles(); // taken back while it read: the list may miss files
       if (check && wasLive && missedBy(scan.changed, (p) => side.store.scope.get(p), started).length)
         side.live = { live: false, why: "missed" };
       if (!side.live.live && side.live.why === "starting")
@@ -773,9 +860,17 @@ export class Core {
   }
 
   async #openFolder(f: Folder) {
+    await this.checkAccess();
     this.#unfollow(this.#folders.get(f.id));
     this.#folders.delete(f.id);
-    const store = new LocalStore(f.path, { scope: this.#db.scope(`folder:${f.id}`) });
+    const store = new LocalStore(f.path, {
+      scope: this.#db.scope(`folder:${f.id}`),
+      names: this.#options.names,
+    });
+    if (!this.#access) {
+      this.#folders.set(f.id, { folder: f.id, store, watcher: null, live: { live: false, why: "access" } });
+      return;
+    }
     if (!(await store.present())) {
       this.#folders.set(f.id, { folder: f.id, store, watcher: null, live: { live: false, why: "failed" } });
       return;
@@ -1200,7 +1295,7 @@ export class Core {
         if (copy.remote === null) there = { known: false, why: "waiting" };
         else if (!p) there = { known: false, why: "starting" }; // not asked yet
         else if (!st || p.why) there = { known: false, why: p.why ?? "off" };
-        else if (!st.live) there = { known: false, why: st.why ?? "failed" };
+        else if (!st.live) there = { known: false, why: st.noAccess ? "access" : (st.why ?? "failed") };
         else
           there = {
             known: true,
@@ -1209,7 +1304,11 @@ export class Core {
           };
         const theirs = this.#db.scope(`peerbase:${copy.id}`);
         const base = theirs.size || theirs.seq ? agreedBase(mine, theirs.hashes()) : mine;
-        this.#statuses.set(copy.id, copyStatus(here, there, base, skipper(f.ignore, st?.ignore ?? "")));
+        const refuses = refuser(this.#folders.get(f.id)?.store.names ?? null, st?.names ?? null);
+        this.#statuses.set(
+          copy.id,
+          copyStatus(here, there, base, skipper(f.ignore, st?.ignore ?? ""), refuses),
+        );
       }
     }
     this.changed();
@@ -1296,6 +1395,7 @@ export class Core {
     this.job = { phase: "scanning", copyId, here: [0, 0], there: [0, 0] };
     this.changed();
     const run = async () => {
+      await this.#mustSeeFiles();
       const folder = this.#folders.get(f.id);
       if (!folder) throw new UserError(msg("errNoSuchFolder"));
       const a = folder.store;
@@ -1329,7 +1429,9 @@ export class Core {
         );
       }
       const scans = await Promise.all([this.#rescan(folder, true, here), b.scan("", there)]).catch((e) => {
-        throw e instanceof BusyError ? new UserError(msg("errBusyThere", { name })) : e;
+        if (e instanceof BusyError) throw new UserError(msg("errBusyThere", { name }));
+        if (e instanceof AccessError) throw new UserError(msg("errAccessThere", { name }));
+        throw e;
       });
       const theirIgnore = b.ignore;
       const theirBase = await b.loadBase();
@@ -1347,7 +1449,13 @@ export class Core {
         if (!Object.keys(listA).length) throw new UserError(msg("errEmptiedHere", { n: known }));
         if (!Object.keys(listB).length) throw new UserError(msg("errEmptiedThere", { name, n: known }));
       }
-      const actions = plan(listA, listB, base, [...scanA.unread, ...scanB.unread], skip);
+      const unread = [...scanA.unread, ...scanB.unread];
+      const actions = plan(listA, listB, base, unread, skip, refuser(a.names, b.names));
+      const left = leftOut([
+        ...scanA.left,
+        ...scanB.left,
+        ...[...Object.keys(listA), ...Object.keys(listB)].filter(skip), // by the other side's list only
+      ]);
       const byKind = Object.fromEntries(KINDS.map((k) => [k, [] as Action[]])) as Record<ItemKind, Action[]>;
       for (const act of actions) {
         const kind = this.#kindOf(act);
@@ -1365,6 +1473,7 @@ export class Core {
         byKind,
         conflicts: byKind.conflict.map((x) => x.path),
         choices: {},
+        left,
         first: Object.keys(base).length === 0,
         baseSeq: baseScope.seq,
       };
@@ -1421,6 +1530,7 @@ export class Core {
       first: w.first,
       counts,
       open: w.conflicts.filter((p) => !Object.hasOwn(w.choices, p)).length,
+      left: w.left,
     };
     this.changed();
   }
@@ -1436,6 +1546,7 @@ export class Core {
     };
     if (act.kind === "copy") item.fresh = act.fresh;
     if (act.kind === "clash") item.with = act.with;
+    if (act.kind === "name") item.on = act.on;
     if (act.kind === "conflict") {
       item.gone = act.gone;
       if (Object.hasOwn(w.choices, act.path)) item.choice = w.choices[act.path];
@@ -1492,6 +1603,7 @@ export class Core {
   }
 
   async #apply() {
+    await this.#mustSeeFiles();
     const w = this.#work!;
     const copy = w.copy;
     const baseScope = this.#db.scope(`base:${copy.id}`);
@@ -1549,7 +1661,7 @@ export class Core {
     const count = (...kinds: Outcome["result"][]) =>
       result.outcomes.filter((o) => kinds.includes(o.result)).length;
     const problems = result.outcomes.filter((o) =>
-      ["changed", "failed", "clash", "unread"].includes(o.result),
+      ["changed", "failed", "clash", "name", "unread"].includes(o.result),
     );
     const outcomeOf = new Map(result.outcomes.map((o) => [o.path, o.result]));
     const summary: Summary = {
@@ -1577,6 +1689,7 @@ export class Core {
             ["sent", "received", "removed-here", "removed-there", "both-kept"].includes(r))
         );
       }).length,
+      left: w.left,
     };
     if (!result.lost) {
       copy.lastSync = now.getTime();
@@ -1681,6 +1794,7 @@ export class Core {
 
   async restore(folderId: string, stamp: string, path: string) {
     if (this.#busy()) throw new UserError(msg("errBusy"));
+    await this.#mustSeeFiles();
     await this.#folderStore(folderId).restoreOld(stamp, path, stampOf(new Date()));
     this.#restatusSoon();
     this.changed();
@@ -1719,6 +1833,8 @@ export class Core {
       // on a phone (Tandem for Android, through nodeapk): pairing scans the code's QR with the camera, and
       // there is no opening a file in another app
       phone: process.platform === "android",
+      /** False on a phone that wasn't given "All files access": nothing syncs until it is. */
+      access: this.#access,
       addresses: localAddresses().map((a) => (this.#peer.port === PEER_PORT ? a : `${a}:${this.#peer.port}`)),
       folders: c.folders.map((f) => {
         const side = this.#folders.get(f.id);
@@ -1941,7 +2057,15 @@ export class Core {
           baseEpoch: baseScope.epoch,
           baseSeq: baseScope.seq,
           live: !!folder?.live.live,
-          why: folder && !folder.live.live ? folder.live.why : undefined,
+          // "access" is unknown to a Tandem before 0.3.11
+          why:
+            folder && !folder.live.live
+              ? folder.live.why === "access"
+                ? "failed"
+                : folder.live.why
+              : undefined,
+          noAccess: !this.#access,
+          names: folder?.store.names ?? null,
           ignore: f.ignore,
         } satisfies PeerStatus,
       };
@@ -1950,20 +2074,24 @@ export class Core {
     if (method === "baseChanges")
       return { result: baseScope.changesSince(String(args.epoch ?? ""), Number(args.since) || 0, limit) };
     if (!folder) throw new Error("no folder");
-    const store = folder.store;
+    if (!this.#access || (method === "changes" && args.scan === true && !(await this.checkAccess())))
+      throw new AccessError(`${this.config.device.name} can't see all its files. Allow it in Tandem there.`);
+    const store = this.#folders.get(f.id)?.store ?? folder.store; // opened again if the access just came back
     if (method === "changes") {
       if (args.scan === true) {
         // this computer is syncing the folder itself: the other one would compare it while it moves
         if (this.#busy() && f.copies.some((c) => c.id === this.job?.copyId))
           throw new BusyError(`${this.config.device.name} is already syncing this folder.`);
         this.#guestHere(dev, f.id, null); // a sync is starting there
-        await this.#rescan(folder, true);
+        await this.#rescan(this.#folders.get(f.id) ?? folder, true);
       }
       return {
         result: {
           ...store.scope.changesSince(String(args.epoch ?? ""), Number(args.since) || 0, limit),
           unread: [...store.unread],
+          left: store.left.slice(0, MAX_LEFT),
           ignore: f.ignore,
+          names: store.names,
         },
       };
     }

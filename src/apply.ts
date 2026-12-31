@@ -21,6 +21,7 @@ export interface Outcome {
     | "both-kept"
     | "unanswered" // a conflict left for later
     | "clash" // names differing only by capitals
+    | "name" // a name the other side's system can't hold
     | "unread" // one side could not read it: left alone
     | "changed" // edited while the sync ran: left alone
     | "failed"
@@ -146,7 +147,7 @@ export async function apply(o: ApplyOptions): Promise<ApplyResult> {
       return { path, result: act.on === "a" ? "removed-here" : "removed-there" };
     }
     if (act.kind === "clash") return { path, result: "clash", detail: act.with.join(", ") };
-    if (act.kind === "unread") return { path, result: "unread" };
+    if (act.kind === "unread" || act.kind === "name") return { path, result: act.kind };
     if (act.kind !== "conflict") return { path, result: "stopped" };
 
     const choice = o.choices[path];

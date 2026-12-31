@@ -2,8 +2,8 @@
 // A Link is the encrypted line to one paired computer; RemoteStore makes that computer's folder look like any
 // other store (src/store.ts): the sync itself works the same on any two stores.
 
-import { cleanRel, NameError } from "./names.ts";
-import { BusyError, canon, PROTOCOL } from "./peer.ts";
+import { cleanRel, NameError, type NameRules } from "./names.ts";
+import { AccessError, BusyError, canon, PROTOCOL } from "./peer.ts";
 import {
   codeKey,
   derive,
@@ -197,6 +197,7 @@ export class Link {
       if (j.error === "not shared") throw new Refused("unshared");
       if (j.code === "name") throw new NameError(j.error);
       if (j.code === "busy") throw new BusyError(j.error);
+      if (j.code === "access") throw new AccessError(j.error);
       throw new Error(j.error ?? "error");
     }
     return { result: j.r, payload: answer.payload };
@@ -238,9 +239,16 @@ export interface PeerStatus {
   /** Whether its list follows its disk right now, and when not, why (src/status.ts). */
   live: boolean;
   why?: Why;
+  /** It's a phone without "All files access" (`why` is then "failed", which a Tandem before 0.3.11 knows). */
+  noAccess?: boolean;
+  /** The names its system refuses. */
+  names?: NameRules | null;
   /** Its own list of files to leave out (src/ignore.ts). */
   ignore: string;
 }
+
+/** What a scan left out is told, for the window to say so: up to this many names. */
+export const MAX_LEFT = 10_000;
 
 /** A file up to this size travels in one message, both ways. */
 export const SMALL = 1 << 20;
@@ -257,8 +265,10 @@ const isEntry = (e: unknown): e is Entry => {
 };
 
 /** A list of changes from another computer, checked before it is kept: plain paths, well-formed entries. */
-function checked(raw: unknown): Changes & { unread: string[]; ignore: string } {
-  const r = raw as Changes & { unread?: unknown; ignore?: unknown };
+function checked(
+  raw: unknown,
+): Changes & { unread: string[]; left: string[]; ignore: string; names: NameRules | null } {
+  const r = raw as Changes & { unread?: unknown; left?: unknown; ignore?: unknown; names?: unknown };
   if (!r || typeof r.epoch !== "string" || !Number.isSafeInteger(r.seq) || !Array.isArray(r.changes))
     throw new Refused("bad answer");
   const changes: Change[] = r.changes.map((c) => {
@@ -273,7 +283,9 @@ function checked(raw: unknown): Changes & { unread: string[]; ignore: string } {
     more: r.more === true,
     changes,
     unread: Array.isArray(r.unread) ? r.unread.map(String).slice(0, 100_000) : [],
+    left: Array.isArray(r.left) ? r.left.map(String).slice(0, MAX_LEFT) : [],
     ignore: typeof r.ignore === "string" ? r.ignore.slice(0, 20_000) : "",
+    names: r.names === "windows" || r.names === "android" ? r.names : null,
   };
 }
 
@@ -294,8 +306,12 @@ export class RemoteStore implements Store {
   #token = "";
   /** What the other computer could not read, at its last scan. */
   unread: string[] = [];
+  /** What it left out at its last scan (none from a Tandem before 0.3.11). */
+  leftOut: string[] = [];
   /** Its own list of files to leave out. */
   ignore = "";
+  /** The names its system refuses. */
+  names: NameRules | null = null;
   /** Changes asked for at once (the other computer caps it too). */
   pageSize = 20_000;
   /** How far the sync under way is, in files: told with every request, for the "is syncing" notice there. */
@@ -355,7 +371,9 @@ export class RemoteStore implements Store {
       this.#mirror.mirror(r);
       this.#token = r.epoch;
       this.unread = r.unread;
+      this.leftOut = r.left;
       this.ignore = r.ignore;
+      this.names = r.names;
       if (!r.more) return;
     }
   }
@@ -364,7 +382,7 @@ export class RemoteStore implements Store {
   async scan(_ignore: string, progress?: (done: number, total: number) => void): Promise<Scan> {
     progress?.(0, 0);
     await this.pull(true);
-    return { files: this.#mirror.snapshot(), unread: this.unread };
+    return { files: this.#mirror.snapshot(), unread: this.unread, left: this.leftOut };
   }
 
   /** The list as last fetched, without asking (the status of a copy that is not reachable now). */

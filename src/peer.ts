@@ -14,6 +14,8 @@ import { NameError } from "./names.ts";
 
 /** The folder is being synced with another computer right now: ask again once that sync is over. */
 export class BusyError extends Error {}
+/** This phone wasn't given "All files access": its lists would miss files, so it gives none. */
+export class AccessError extends Error {}
 import {
   derive,
   ephemeral,
@@ -285,7 +287,9 @@ export class PeerServer {
             ? "name"
             : e instanceof BusyError
               ? "busy"
-              : "error";
+              : e instanceof AccessError
+                ? "access"
+                : "error";
       answer = pack({ ok: false, code, error: (e as Error).message });
     }
     res.writeHead(200, { "content-type": "application/octet-stream", "cache-control": "no-store" });

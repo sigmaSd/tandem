@@ -9,7 +9,7 @@
 
 import "./desktop.ts";
 import type { Choice } from "../../src/apply.ts";
-import type { Core, Item, ItemKind, Job } from "../../src/core.ts";
+import type { Core, Item, ItemKind, Job, LeftOut } from "../../src/core.ts";
 import type { CopyStatus, Why } from "../../src/status.ts";
 import type { Row } from "../../src/diff.ts";
 import { stampTime } from "../../src/names.ts";
@@ -691,6 +691,7 @@ const WHY: Record<Why, Key> = {
   starting: "whyStarting",
   off: "whyOff",
   network: "whyNetwork",
+  access: "whyAccess",
   failed: "whyFailed",
   missed: "whyMissed",
   refused: "whyRefused",
@@ -710,6 +711,8 @@ function statusLines(s: CopyStatus | null, name: string): Kid[] {
     const parts: string[] = [];
     if (b.send) parts.push(t("stSend", { n: b.send }));
     if (b.receive) parts.push(t("stReceive", { n: b.receive }));
+    if (b.removeHere) parts.push(t("stRemoveHere", { n: b.removeHere }));
+    if (b.removeThere) parts.push(t("stRemoveThere", { n: b.removeThere, name }));
     if (b.conflict) parts.push(t("stConflict", { n: b.conflict }));
     if (b.other) parts.push(t("stOther", { n: b.other }));
     if (!parts.length)
@@ -732,7 +735,7 @@ function statusLines(s: CopyStatus | null, name: string): Kid[] {
         { class: "status warn" },
         icon("alert"),
         " ",
-        t(here ? "stHereUnknown" : "stThereUnknown", { name, why: t(WHY[side.why]) }),
+        t(here ? "stHereUnknown" : "stThereUnknown", { name, why: t(WHY[side.why] ?? "whyFailed") }),
       );
     if (!s.synced) return null; // no record yet: nothing to compare one side with
     return h(
@@ -930,6 +933,13 @@ function choiceButtons(it: Item, name: string, small = true): HTMLElement {
   );
 }
 
+/** The files a sync doesn't look at, so that "both copies match" isn't taken to cover them. */
+function leftOutNote(left: LeftOut): Kid {
+  if (!left.n) return null;
+  const names = left.names.map(ltr).join(", ") + (left.n > left.names.length ? "…" : "");
+  return h("p", { class: "sub gap" }, t("leftOut", { n: left.n, names }));
+}
+
 function review(job: Extract<Job, { phase: "review" }>): Kid[] {
   const name = nameOf(job.copyId);
   const n = job.counts;
@@ -1031,6 +1041,13 @@ function review(job: Extract<Job, { phase: "review" }>): Kid[] {
           help: t("clashHelpShort"),
         },
       ),
+    n.name > 0 &&
+      section(
+        "name",
+        t("badNameTitle", { n: n.name }),
+        plain("alert", "warn", (it) => t(it.on === "a" ? "badNameHere" : "badNameThere", { name })),
+        { help: t("badNameHelp"), open: true },
+      ),
     n.unread > 0 &&
       section(
         "unread",
@@ -1041,6 +1058,7 @@ function review(job: Extract<Job, { phase: "review" }>): Kid[] {
           open: true,
         },
       ),
+    leftOutNote(job.left),
   ];
 }
 
@@ -1138,12 +1156,15 @@ function done(job: Extract<Job, { phase: "done" }>): Kid[] {
                 ? t("problemChanged")
                 : p.result === "clash"
                   ? t("problemClash")
-                  : p.result === "unread"
-                    ? t("problemUnread")
-                    : (p.detail ?? ""),
+                  : p.result === "name"
+                    ? t("problemName")
+                    : p.result === "unread"
+                      ? t("problemUnread")
+                      : (p.detail ?? ""),
             ),
           ),
         ),
+      leftOutNote(s.left),
       s.inSync && h("p", { class: "sub" }, t("closeBothNote")),
       h(
         "div",
@@ -1177,6 +1198,26 @@ function failed(job: Extract<Job, { phase: "error" }>): Kid[] {
   ];
 }
 
+/** Leave the screen on top of the main one. */
+function closeView() {
+  if (view === "add" && state.pairing) void act("pairing-stop");
+  view = "main";
+  compare = null;
+  accepting = null;
+  draw();
+}
+
+/** The phone's Back button: one screen back. False on the home screen, which it leaves. */
+function goBack(): boolean {
+  if (!state) return false;
+  if (view !== "main") closeView();
+  else if (state.job?.phase === "scanning") void act("cancel");
+  else if (state.job?.phase === "applying") toast(t("syncRunningNote"));
+  else if (state.job) void act("close");
+  else return false;
+  return true;
+}
+
 function backButton() {
   return h(
     "div",
@@ -1185,13 +1226,7 @@ function backButton() {
       "button",
       {
         class: "ghost",
-        onclick: () => {
-          if (view === "add" && state.pairing) void act("pairing-stop");
-          view = "main";
-          compare = null;
-          accepting = null;
-          draw();
-        },
+        onclick: closeView,
       },
       icon("back"),
       " ",
@@ -1889,8 +1924,13 @@ function draw(force = false) {
     h("button", { class: "ghost icon", title: t(label), "aria-label": t(label), onclick }, icon(ic));
   tools.replaceChildren(...(state.folders.length ? [tool("gear", "settings", openSettings)] : []));
   const banner = document.getElementById("banner")!;
-  banner.hidden = !state.update && !state.updateOut;
-  if (state.update)
+  banner.hidden = state.access && !state.update && !state.updateOut;
+  if (!state.access)
+    banner.replaceChildren(
+      h("span", { class: "grow" }, t("accessNeeded")),
+      h("button", { class: "small", onclick: () => act("ask-access") }, t("allowAccess")),
+    );
+  else if (state.update)
     banner.replaceChildren(
       h("span", { class: "grow" }, t("updateReady", { v: state.update })),
       h("button", { class: "small", onclick: () => act("install-update") }, t("restartToUpdate")),
@@ -1948,6 +1988,10 @@ async function start() {
   };
   // back to the window: the other computers' news now, not at the next 30-second question
   window.addEventListener("focus", () => void call("focus", {}).catch(() => {}));
+  // the phone's Back button, through nodeapk
+  window.addEventListener("nodeapkback", (e) => {
+    if (goBack()) e.preventDefault();
+  });
   const events = new EventSource("/api/events");
   events.onmessage = () => void pull();
   events.onerror = () => {

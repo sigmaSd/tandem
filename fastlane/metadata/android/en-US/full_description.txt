@@ -13,7 +13,9 @@ How it works
 Good to know
 • The other side is the Tandem desktop app (Linux, Windows, macOS), free at https://sigmasd.github.io/tandem/ Both must be on the same network, with Tandem open, to sync.
 • It does not sync in the background: you start each sync and see it. On the phone it works while the app is open.
-• To reach your folders, the app asks for "All files access".
+• To reach your folders, the app asks for "All files access". Without it Android hides files from the app, so it doesn't sync until you allow it.
+• Files that programs rebuild or lock (*.log, *.tmp, *.out, .git and others) are left out, and each sync says which. The list is in the folder's settings.
+• Names Android can't hold (with : ? * < > |) are left alone, and the app says so.
 • It can't open files in other apps yet.
 • Empty folders, links and file permissions are not synced.
 

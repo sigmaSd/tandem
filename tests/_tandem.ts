@@ -2,7 +2,7 @@
 // computer, silent on the network. A test file calls afterEach(stopAll).
 
 import { put, scratch } from "./_env.ts";
-import { Core, type Job } from "../src/core.ts";
+import { Core, type CoreOptions, type Job, type ShellHooks } from "../src/core.ts";
 
 export const running: Core[] = [];
 
@@ -15,9 +15,10 @@ export async function stopAll() {
 export async function tandem(
   name: string,
   files: Record<string, string> = {},
-  opts: { watch?: boolean } = {},
+  { shell, ...opts }: Pick<CoreOptions, "watch" | "names"> & { shell?: Partial<ShellHooks> } = {},
 ) {
   const core = new Core(scratch(`${name}-state`), { discovery: false, bind: "127.0.0.1", port: 0, ...opts });
+  if (shell) core.shell = { ...core.shell, ...shell };
   await core.init();
   core.config.device.name = name;
   const folder = scratch(`${name}-folder`);

@@ -27,13 +27,16 @@ export type Action =
   | { kind: "unread"; path: string }
   /** Names that differ only by capital letters: Windows and macOS can't hold both. Left alone. */
   | { kind: "clash"; path: string; with: string[] }
+  /** The side `on` lacks it, and its system can't hold a file of this name. Left alone. */
+  | { kind: "name"; path: string; on: Side }
   /** Nothing to copy, but the base is out of date (both sides made the same change). */
   | { kind: "settle"; path: string; hash: string | null };
 
 /**
  * `unread`: paths a side could not read (src/store.ts Scan). `skip`: paths left out of the sync by either
  * side's list of files to leave out: neither copied nor deleted, whatever the lists say (two computers may
- * leave out different things, and a file one of them doesn't list must not look deleted).
+ * leave out different things, and a file one of them doesn't list must not look deleted). `refuses`: whether a
+ * side's system can't hold a file of this name.
  */
 export function plan(
   listA: Listing,
@@ -41,6 +44,7 @@ export function plan(
   lastBase: Record<string, string>,
   unread: string[] = [],
   skip: (path: string) => boolean = () => false,
+  refuses: (path: string, side: Side) => boolean = () => false,
 ): Action[] {
   // plain tables: a file may be named like something every object has ("constructor")
   const a = bare(listA);
@@ -75,6 +79,11 @@ export function plan(
   const clashing = [...folded.values()].filter((s) => s.size > 1).flatMap((s) => [...s]);
   const clashOf = (p: string) => clashing.filter((c) => p === c || p.startsWith(`${c}/`));
 
+  const copy = (path: string, from: Side, fresh: boolean): Action => {
+    const on = from === "a" ? "b" : "a";
+    return refuses(path, on) ? { kind: "name", path, on } : { kind: "copy", path, from, fresh };
+  };
+
   const actions: Action[] = [];
   for (const path of paths) {
     if (unknown(path)) {
@@ -97,8 +106,8 @@ export function plan(
     }
     if (h0 === undefined) {
       // never synced: a file on one side only is new; on both, two different files of the same name
-      if (ha === undefined) actions.push({ kind: "copy", path, from: "b", fresh: true });
-      else if (hb === undefined) actions.push({ kind: "copy", path, from: "a", fresh: true });
+      if (ha === undefined) actions.push(copy(path, "b", true));
+      else if (hb === undefined) actions.push(copy(path, "a", true));
       else actions.push({ kind: "conflict", path });
       continue;
     }
@@ -112,10 +121,10 @@ export function plan(
       });
     } else if (aChanged) {
       if (ha === undefined) actions.push({ kind: "delete", path, on: "b" });
-      else actions.push({ kind: "copy", path, from: "a", fresh: false });
+      else actions.push(copy(path, "a", false));
     } else {
       if (hb === undefined) actions.push({ kind: "delete", path, on: "a" });
-      else actions.push({ kind: "copy", path, from: "b", fresh: false });
+      else actions.push(copy(path, "b", false));
     }
   }
   return actions;

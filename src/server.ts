@@ -78,7 +78,11 @@ function actions(core: Core): Record<string, (b: Record<string, unknown>) => unk
       ),
     start: () => core.start(),
     // the window came to the front: news from the other computers now, not in up to 30 seconds
-    focus: () => void core.poll(),
+    focus: () => {
+      void core.checkAccess(); // it may have changed in the phone's settings meanwhile
+      void core.poll();
+    },
+    "ask-access": () => core.askAccess(),
     cancel: () => core.cancel(),
     close: () => core.closeJob(),
     diff: (b) => core.diff(str(b.path)),

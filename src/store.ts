@@ -20,7 +20,7 @@ import { dirname, join } from "node:path";
 import { Db, type Scope } from "./db.ts";
 import { ignorer } from "./ignore.ts";
 import { bare, type Entry, type Listing } from "./listing.ts";
-import { cleanRel, NameError, OWN, windowsTrouble } from "./names.ts";
+import { cleanRel, NameError, type NameRules, nameTrouble, OWN } from "./names.ts";
 
 export { bare, type Entry, type Listing };
 
@@ -32,6 +32,8 @@ export { bare, type Entry, type Listing };
 export interface Scan {
   files: Listing;
   unread: string[];
+  /** What the list of files to leave out kept out: files, and folders not looked into (ending with "/"). */
+  left: string[];
 }
 
 /** A scan of this computer's disk: also which files it found different from what the list remembered. */
@@ -110,7 +112,13 @@ async function syncDir(dir: string) {
 export interface LocalOptions {
   /** Where the list of files is kept (between runs, when it is in the app's database). */
   scope?: Scope;
+  /** The names this disk refuses (default: this system's). */
+  names?: NameRules | null;
 }
+
+/** The names this system refuses. */
+const rulesHere = (): NameRules | null =>
+  process.platform === "win32" ? "windows" : process.platform === "android" ? "android" : null;
 
 export class LocalStore implements Store {
   readonly root: string;
@@ -118,6 +126,10 @@ export class LocalStore implements Store {
   readonly scope: Scope;
   /** Files that are there but could not be read, and folders that could not be opened (ending in "/"). */
   readonly unread = new Set<string>();
+  /** What the last scan left out (Scan.left). */
+  left: string[] = [];
+  /** The names this disk refuses. */
+  readonly names: NameRules | null;
   /** Files whose name on disk is not NFC (made on an older Mac): path as we name it → as the disk does. */
   readonly #onDisk = new Map<string, string>();
   /** Folders whose list of names changed since the last checkpoint. */
@@ -130,6 +142,7 @@ export class LocalStore implements Store {
   constructor(root: string, opts: LocalOptions = {}) {
     this.root = root;
     this.scope = opts.scope ?? new Db(":memory:").scope("folder");
+    this.names = opts.names === undefined ? rulesHere() : opts.names;
   }
 
   /** Whether the copy is there: its folder exists. */
@@ -189,6 +202,7 @@ export class LocalStore implements Store {
     const skip = ignorer(ignore);
     const found: string[] = [];
     const unread: string[] = [];
+    const left: string[] = [];
     this.#onDisk.clear();
     const walk = async (dir: string, rel: string, onDisk: string) => {
       let items;
@@ -207,7 +221,8 @@ export class LocalStore implements Store {
         if (diskPath !== path) this.#onDisk.set(path, diskPath);
         if (it.isDirectory()) {
           if (!skip(path, true)) await walk(join(dir, it.name), path, diskPath);
-        } else if (it.isFile() && !skip(path, false)) found.push(path); // links and devices are left alone
+          else if (path !== OWN) left.push(`${path}/`);
+        } else if (it.isFile()) (skip(path, false) ? left : found).push(path); // links and devices are left alone
       }
     };
     await walk(this.root, "", "");
@@ -236,7 +251,8 @@ export class LocalStore implements Store {
     });
     this.unread.clear();
     for (const u of unread) this.unread.add(u);
-    return { files: this.scope.snapshot(), unread, changed };
+    this.left = left;
+    return { files: this.scope.snapshot(), unread, left, changed };
   }
 
   /**
@@ -396,8 +412,11 @@ export class LocalStore implements Store {
 
   #usable(path: string) {
     const rel = cleanRel(path);
-    const bad = process.platform === "win32" ? windowsTrouble(rel) : null;
-    if (bad) throw new NameError(`${rel}: Windows can't hold a file named “${bad}”`);
+    const bad = nameTrouble(rel, this.names);
+    if (bad)
+      throw new NameError(
+        `${rel}: ${this.names === "windows" ? "Windows" : "Android"} can't hold a file named “${bad}”`,
+      );
     return rel;
   }
 

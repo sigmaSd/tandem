@@ -101,7 +101,7 @@ test("core: no sync starts on a folder another computer is syncing with this one
   b.core.compare(ids.onB);
   await reach(b.core, "review");
   expect(a.core.state().folders[0].guest).toBe("Laptop");
-  expect(() => a.core.compare(ids.onA)).toThrow("Laptop is syncing this folder with this computer");
+  expect(() => a.core.compare(ids.onA)).toThrow("Laptop is syncing this folder with this device");
   expect(a.core.job).toBeNull();
   b.core.start();
   await reach(b.core, "done");
@@ -180,7 +180,7 @@ test("core: a folder unshared, or a computer forgotten, on one side is refused, 
   expect(a.core.pairing).toBeNull();
   await expect(b.core.pair(`127.0.0.1:${a.core.port}`, code)).rejects.toThrow("not showing a code");
   await expect(b.core.pair("127.0.0.1:9", code)).rejects.toThrow("No Tandem answered");
-  await expect(b.core.pair(`127.0.0.1:${b.core.port}`, code)).rejects.toThrow("this computer");
+  await expect(b.core.pair(`127.0.0.1:${b.core.port}`, code)).rejects.toThrow("this device");
   await expect(b.core.pair("127.0.0.1", "482 916")).rejects.toThrow("12 letters");
 });
 
@@ -432,7 +432,14 @@ test("core status: another computer is asked for its news, and is 'can't tell' o
   const b = await tandem("Laptop");
   const ids = await pair(a.core, b.core);
   await syncNow(b.core, ids.onB);
-  expect((await statusOf(a.core, ids.onA)).both).toEqual({ send: 0, receive: 0, conflict: 0, other: 0 });
+  expect((await statusOf(a.core, ids.onA)).both).toEqual({
+    send: 0,
+    receive: 0,
+    removeHere: 0,
+    removeThere: 0,
+    conflict: 0,
+    other: 0,
+  });
   put(b.folder, { "ch2.tex": "written on the laptop" });
   await waitFor(async () => (await statusOf(a.core, ids.onA)).both?.receive === 1, "one file to receive");
   expect((await statusOf(a.core, ids.onA)).there).toEqual({ known: true, changed: 1 });
