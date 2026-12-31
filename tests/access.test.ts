@@ -130,24 +130,28 @@ test("core: files left out are told with the result, from both sides", async () 
   expect(s.left).toEqual({ n: 3, names: [".git/", "b.tmp", "server.log"] });
 });
 
-test("core: a name the phone can't hold is left alone and said so, whichever side syncs", async () => {
-  const phone = await tandem("names-phone", {}, { names: "android" });
-  const pc = await tandem("names-pc", { "ok.txt": "1", "what?.txt": "2" }, { names: null });
-  const { onA, onB } = await pair(phone.core, pc.core);
-  for (const [core, id] of [
-    [phone.core, onA],
-    [pc.core, onB],
-  ] as const) {
-    const s = await syncNow(core, id);
-    expect(s.problems).toEqual([{ path: "what?.txt", result: "name" }]);
-    expect(s.inSync).toBe(false);
-  }
-  expect(tree(phone.folder)).toEqual({ "ok.txt": "1" });
-  await phone.core.refreshStatus();
-  expect(phone.core.state().folders[0].copies[0].status!.both).toMatchObject({ receive: 0, other: 1 });
-  await pc.core.refreshStatus();
-  expect(pc.core.state().folders[0].copies[0].status!.both).toMatchObject({ send: 0, other: 1 });
-});
+// (not on Windows, which can't hold the name either: the file could not be made)
+test.skipIf(process.platform === "win32")(
+  "core: a name the phone can't hold is left alone and said so, whichever side syncs",
+  async () => {
+    const phone = await tandem("names-phone", {}, { names: "android" });
+    const pc = await tandem("names-pc", { "ok.txt": "1", "what?.txt": "2" }, { names: null });
+    const { onA, onB } = await pair(phone.core, pc.core);
+    for (const [core, id] of [
+      [phone.core, onA],
+      [pc.core, onB],
+    ] as const) {
+      const s = await syncNow(core, id);
+      expect(s.problems).toEqual([{ path: "what?.txt", result: "name" }]);
+      expect(s.inSync).toBe(false);
+    }
+    expect(tree(phone.folder)).toEqual({ "ok.txt": "1" });
+    await phone.core.refreshStatus();
+    expect(phone.core.state().folders[0].copies[0].status!.both).toMatchObject({ receive: 0, other: 1 });
+    await pc.core.refreshStatus();
+    expect(pc.core.state().folders[0].copies[0].status!.both).toMatchObject({ send: 0, other: 1 });
+  },
+);
 
 test("access: missing is said from the start, before any folder is chosen", async () => {
   const core = new Core(scratch("access-first"), { discovery: false, bind: "127.0.0.1", port: 0 });

@@ -1,0 +1,5 @@
+• Without "All files access", Android hides files, and Tandem took them for deleted. Now it compares nothing until you allow it, and asks again.
+• Each sync says which files it leaves out, and which names Android can't hold.
+• The home screen counts deletions apart from files to send or receive.
+• Back goes back one screen instead of leaving the app.
+• Changing the text size no longer restarts the app.
